@@ -439,6 +439,10 @@ table {
     border-collapse: collapse;
 }
 
+.cart-table-scroll {
+    width: 100%;
+}
+
 th {
     background: #F8F6F1;
     color: #203963;
@@ -604,25 +608,45 @@ footer p {
     }
 
     .cart-box {
-        overflow-x: auto;
+        overflow: visible;
         padding: 20px;
     }
 
-    table {
+    /* Only the product table scrolls horizontally on small screens. */
+    .cart-table-scroll {
+        width: 100%;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        border-radius: 10px;
+    }
+
+    .cart-table-scroll table {
         min-width: 750px;
     }
 
+    /* Cart actions stay below the table and do not move with its scroll. */
     .buttons {
+        width: 100%;
+        display: flex;
         flex-direction: column;
         align-items: stretch;
+        gap: 12px;
+        margin-top: 25px;
     }
 
     .right-buttons {
+        width: 100%;
+        display: flex;
         flex-direction: column;
+        gap: 10px;
     }
 
-    .btn {
+    .buttons .btn,
+    .right-buttons .btn {
+        display: block;
+        width: 100%;
         text-align: center;
+        white-space: normal;
     }
 
     .total {
@@ -755,6 +779,7 @@ footer p {
 
                 <form method="POST" action="cart.php">
 
+                    <div class="cart-table-scroll">
                     <table>
 
                         <thead>
@@ -823,6 +848,7 @@ footer p {
                         </tbody>
 
                     </table>
+                    </div>
 
                     <div class="total" id="cartTotal" data-total="<?= htmlspecialchars((string)$total, ENT_QUOTES, 'UTF-8') ?>">
                         Total: RM <?= number_format($total, 2) ?>
