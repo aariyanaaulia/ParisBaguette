@@ -12,10 +12,11 @@ if (!isset($_SESSION['cart'])) {
 $isLoggedIn = isset($_SESSION['user_id']);
 $customerName = $_SESSION['full_name'] ?? '';
 
-// Add product to cart
+// Add selected quantity to cart
 if (isset($_POST['add_to_cart'])) {
 
-    $product_id = (int)$_POST['product_id'];
+    $product_id = (int)($_POST['product_id'] ?? 0);
+    $requestedQty = max(1, (int)($_POST['quantity'] ?? 1));
 
     $stmtCart = $conn->prepare(
         "SELECT product_id, product_name, stock, status
@@ -25,7 +26,6 @@ if (isset($_POST['add_to_cart'])) {
 
     $stmtCart->bind_param("i", $product_id);
     $stmtCart->execute();
-
     $selectedProduct = $stmtCart->get_result()->fetch_assoc();
     $stmtCart->close();
 
@@ -33,29 +33,25 @@ if (isset($_POST['add_to_cart'])) {
         $selectedProduct['status'] !== 'available' ||
         (int)$selectedProduct['stock'] <= 0) {
 
-        $_SESSION['cart_message'] =
-            "Sorry, this product is unavailable.";
+        $_SESSION['cart_message'] = "Sorry, this product is unavailable.";
 
     } else {
 
-        $currentQty = $_SESSION['cart'][$product_id] ?? 0;
+        $currentQty = (int)($_SESSION['cart'][$product_id] ?? 0);
+        $availableToAdd = (int)$selectedProduct['stock'] - $currentQty;
 
-        if ($currentQty >= (int)$selectedProduct['stock']) {
-
+        if ($requestedQty > $availableToAdd) {
             $_SESSION['cart_message'] =
-                "Sorry, maximum stock reached.";
-
+                "Only " . max(0, $availableToAdd) . " more item(s) can be added to your cart.";
         } else {
-
-            $_SESSION['cart'][$product_id] = $currentQty + 1;
-
+            $_SESSION['cart'][$product_id] = $currentQty + $requestedQty;
             $_SESSION['cart_message'] =
-                $selectedProduct['product_name'] .
-                " added to your cart!";
+                $selectedProduct['product_name'] . " added to your cart!";
         }
     }
 
-    header("Location: products.php");
+    header("Location: products.php" . (!empty($_GET['search']) || !empty($_GET['category']) ?
+        "?" . http_build_query(['search' => $_GET['search'] ?? '', 'category' => $_GET['category'] ?? 0]) : ""));
     exit;
 }
 
@@ -533,6 +529,149 @@ body {
     cursor: not-allowed;
 }
 
+/* CLICKABLE PRODUCT CARDS */
+.product-card {
+    cursor: pointer;
+}
+
+.product-card:focus-within {
+    outline: 2px solid #C7A56A;
+    outline-offset: 3px;
+}
+
+.product-card .product-image {
+    transition: transform 0.35s ease;
+}
+
+.product-card:hover .product-image {
+    transform: scale(1.025);
+}
+
+.product-card {
+    isolation: isolate;
+}
+
+/* PRODUCT DETAIL POPUP */
+.product-detail-modal .modal-content {
+    border: 0;
+    border-radius: 16px;
+    overflow: hidden;
+    box-shadow: 0 18px 55px rgba(20, 37, 65, 0.22);
+}
+
+.product-detail-modal .modal-header {
+    border-bottom: 0;
+    padding: 18px 22px 8px;
+}
+
+.product-detail-modal .modal-title {
+    color: #203963;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.product-detail-modal .btn-close {
+    box-shadow: none;
+}
+
+.product-detail-modal .modal-body {
+    padding: 12px 24px 26px;
+}
+
+.modal-product-image {
+    width: 100%;
+    height: 290px;
+    object-fit: cover;
+    border-radius: 10px;
+    background: #F1EEE8;
+    margin-bottom: 20px;
+}
+
+.modal-product-category {
+    color: #B18A51;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 1.7px;
+    text-transform: uppercase;
+    margin-bottom: 8px;
+}
+
+.modal-product-description {
+    color: #777;
+    font-size: 13px;
+    line-height: 1.8;
+    margin-bottom: 18px;
+}
+
+.modal-product-price {
+    color: #203963;
+    font-size: 25px;
+    font-weight: 700;
+    margin-bottom: 8px;
+}
+
+.modal-stock-status {
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 20px;
+}
+
+.modal-quantity-label {
+    color: #203963;
+    display: block;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 8px;
+}
+
+.modal-quantity-input {
+    width: 100%;
+    max-width: 125px;
+    height: 43px;
+    border: 1px solid #D8D8D8;
+    border-radius: 7px;
+    padding: 8px 12px;
+    color: #203963;
+    font-family: inherit;
+}
+
+.modal-add-cart-btn {
+    width: 100%;
+    margin-top: 20px;
+    padding: 14px 18px;
+    background: #203963;
+    color: #FFF;
+    border: 0;
+    border-radius: 7px;
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    transition: 0.25s;
+}
+
+.modal-add-cart-btn:hover {
+    background: #C7A56A;
+    color: #203963;
+}
+
+.modal-add-cart-btn:disabled {
+    background: #CCC;
+    color: #666;
+    cursor: not-allowed;
+}
+
+@media (max-width: 575px) {
+    .product-detail-modal .modal-dialog {
+        margin: 12px;
+    }
+    .modal-product-image {
+        height: 220px;
+    }
+    .product-detail-modal .modal-body {
+        padding: 10px 18px 22px;
+    }
+}
+
 /* PRODUCT COUNT */
 
 .product-count {
@@ -802,9 +941,20 @@ footer p {
 
                     <div class="col-lg-4 col-md-6">
 
-                        <div class="product-card">
-
-                            <!-- PRODUCT IMAGE -->
+                        <div class="product-card product-card-trigger"
+                             role="button"
+                             tabindex="0"
+                             data-bs-toggle="modal"
+                             data-bs-target="#productDetailModal"
+                             data-product-id="<?php echo (int)$product['product_id']; ?>"
+                             data-name="<?php echo e($product['product_name']); ?>"
+                             data-category="<?php echo e($product['category_name'] ?? 'Other'); ?>"
+                             data-description="<?php echo e($product['description']); ?>"
+                             data-price="<?php echo number_format((float)$product['price'], 2, '.', ''); ?>"
+                             data-stock="<?php echo (int)$product['stock']; ?>"
+                             data-available="<?php echo $isAvailable ? '1' : '0'; ?>"
+                             data-image="<?php echo e($product['image'] ?: 'images/placeholder.png'); ?>"
+                             aria-label="View details for <?php echo e($product['product_name']); ?>">
 
                             <img
                                 src="<?php echo e($product['image'] ?: 'images/placeholder.png'); ?>"
@@ -812,78 +962,33 @@ footer p {
                                 class="product-image"
                                 onerror="this.onerror=null; this.src='https://placehold.co/600x400?text=Image+Not+Found';">
 
-
-                            <!-- PRODUCT INFORMATION -->
-
                             <div class="product-info">
-
                                 <div class="product-category">
-
                                     <?php echo e($product['category_name'] ?? 'Other'); ?>
-
                                 </div>
 
-                                <h5>
-
-                                    <?php echo e($product['product_name']); ?>
-
-                                </h5>
+                                <h5><?php echo e($product['product_name']); ?></h5>
 
                                 <p class="product-description">
-
                                     <?php echo e($product['description']); ?>
-
                                 </p>
 
                                 <div class="product-price">
-
                                     RM <?php echo number_format((float)$product['price'], 2); ?>
-
                                 </div>
-
-
-                                <!-- STOCK STATUS -->
 
                                 <div class="stock-status <?php echo $isAvailable ? 'available' : 'unavailable'; ?>">
-
                                     <?php if ($isAvailable): ?>
-
-                                        Available |
-                                        <?php echo (int)$product['stock']; ?> in stock
-
+                                        Available | <?php echo (int)$product['stock']; ?> in stock
                                     <?php else: ?>
-
                                         Currently Unavailable
-
                                     <?php endif; ?>
-
                                 </div>
 
-
-                                <!-- ADD TO CART -->
-
-                                <form method="POST" action="products.php">
-
-                                    <input
-                                        type="hidden"
-                                        name="product_id"
-                                        value="<?php echo (int)$product['product_id']; ?>">
-
-                                    <button
-                                        type="submit"
-                                        name="add_to_cart"
-                                        value="1"
-                                        class="add-cart-btn"
-                                        <?php echo !$isAvailable ? 'disabled' : ''; ?>>
-
-                                        <?php echo $isAvailable ? 'Add to Cart +' : 'Unavailable'; ?>
-
-                                    </button>
-
-                                </form>
-
+                                <div class="add-cart-btn text-center">
+                                    <?php echo $isAvailable ? 'View Product +' : 'View Details'; ?>
+                                </div>
                             </div>
-
                         </div>
 
                     </div>
@@ -927,6 +1032,36 @@ footer p {
 </section>
 
 
+<!-- PRODUCT DETAIL MODAL -->
+<div class="modal fade product-detail-modal" id="productDetailModal" tabindex="-1" aria-labelledby="productModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="productModalTitle">Product Details</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+
+            <div class="modal-body">
+                <img id="modalProductImage" class="modal-product-image" src="" alt="Product image">
+                <div class="modal-product-category" id="modalProductCategory"></div>
+                <h3 class="modal-title mb-2" id="modalProductName"></h3>
+                <p class="modal-product-description" id="modalProductDescription"></p>
+                <div class="modal-product-price" id="modalProductPrice"></div>
+                <div class="modal-stock-status" id="modalProductStock"></div>
+
+                <form method="POST" action="products.php" id="modalAddToCartForm">
+                    <input type="hidden" name="product_id" id="modalProductId">
+                    <label for="modalProductQuantity" class="modal-quantity-label">Quantity</label>
+                    <input type="number" name="quantity" id="modalProductQuantity" class="modal-quantity-input" value="1" min="1" step="1" required>
+                    <button type="submit" name="add_to_cart" value="1" class="modal-add-cart-btn" id="modalAddToCartButton">
+                        Add to Cart +
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- FOOTER -->
 
 <footer>
@@ -945,6 +1080,92 @@ footer p {
 
 </footer>
 
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+    const modal = document.getElementById('productDetailModal');
+    const modalImage = document.getElementById('modalProductImage');
+    const modalName = document.getElementById('modalProductName');
+    const modalCategory = document.getElementById('modalProductCategory');
+    const modalDescription = document.getElementById('modalProductDescription');
+    const modalPrice = document.getElementById('modalProductPrice');
+    const modalStock = document.getElementById('modalProductStock');
+    const modalProductId = document.getElementById('modalProductId');
+    const modalQuantity = document.getElementById('modalProductQuantity');
+    const addButton = document.getElementById('modalAddToCartButton');
+
+    function openProductDetails(card) {
+        const name = card.dataset.name || 'Product';
+        const category = card.dataset.category || '';
+        const description = card.dataset.description || 'No description available.';
+        const price = Number(card.dataset.price || 0).toFixed(2);
+        const stock = parseInt(card.dataset.stock || '0', 10);
+        const available = card.dataset.available === '1' && stock > 0;
+        const image = card.dataset.image || 'images/placeholder.png';
+
+        modalImage.src = image;
+        modalImage.alt = name;
+        modalImage.onerror = function () {
+            this.onerror = null;
+            this.src = 'https://placehold.co/900x600?text=Image+Not+Found';
+        };
+        modalName.textContent = name;
+        modalCategory.textContent = category;
+        modalDescription.textContent = description;
+        modalPrice.textContent = 'RM ' + price;
+        modalProductId.value = card.dataset.productId;
+        modalQuantity.value = 1;
+        modalQuantity.min = 1;
+        modalQuantity.max = Math.max(stock, 1);
+        modalQuantity.disabled = !available;
+        addButton.disabled = !available;
+
+        if (available) {
+            modalStock.textContent = 'Available | ' + stock + ' in stock';
+            modalStock.style.color = '#25834A';
+            addButton.textContent = 'Add to Cart +';
+        } else {
+            modalStock.textContent = 'Currently Unavailable';
+            modalStock.style.color = '#C0392B';
+            addButton.textContent = 'Unavailable';
+        }
+    }
+
+    document.querySelectorAll('.product-card-trigger').forEach(function (card) {
+        card.addEventListener('show.bs.modal', function () {
+            openProductDetails(card);
+        });
+
+        card.addEventListener('click', function (event) {
+            if (event.target.closest('a, button, form, input, select, textarea')) return;
+            openProductDetails(card);
+        });
+
+        card.addEventListener('keydown', function (event) {
+            if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                openProductDetails(card);
+                const modalInstance = bootstrap.Modal.getOrCreateInstance(modal);
+                modalInstance.show();
+            }
+        });
+    });
+
+    modalQuantity.addEventListener('input', function () {
+        const max = parseInt(this.max || '1', 10);
+        const value = parseInt(this.value || '1', 10);
+        if (value > max) this.value = max;
+        if (value < 1) this.value = 1;
+    });
+
+    modal.addEventListener('show.bs.modal', function (event) {
+        const trigger = event.relatedTarget;
+        if (trigger && trigger.classList.contains('product-card-trigger')) {
+            openProductDetails(trigger);
+        }
+    });
+});
+</script>
 
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 
