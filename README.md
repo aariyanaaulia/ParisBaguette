@@ -83,6 +83,7 @@ To import the database:
 
 Follow these steps to run the Paris Baguette website locally.
 
+
 ### Step 1: Install XAMPP
 
 Download and install XAMPP on your computer.
@@ -146,7 +147,21 @@ Open your browser and enter:
 
 The Paris Baguette homepage should appear.
 
-## 7. Project Folder Structure
+## 7. Admin Login Credentials
+
+The following credentials are provided for testing
+and demonstration purposes.
+
+- **Username:** [aariyana.aulia@gmail.com]
+- **Password:** [aariyanaulia]
+
+**Admin Login Page:** 
+http://localhost/paris_baguette/login.php
+
+**Admin Dashboard:**
+http://localhost/paris_baguette/admin/dashboard.php
+
+## 8. Project Folder Structure
 
 ```text
 ParisBaguette/
@@ -181,9 +196,8 @@ ParisBaguette/
 └── README.md
 ```
 
-*Note: The folder structure above describes the main project files. Additional files may be included in the repository.*
 
-## 8. Important Notes
+## 9. Important Notes
 
 - XAMPP is required to run the website locally.
 - Apache and MySQL must be running before accessing the website.
@@ -191,13 +205,13 @@ ParisBaguette/
 - The `db.php` file must contain the correct database connection settings.
 - GitHub is used to store and share the project source code. It does not execute PHP or MySQL.
 
-## 9. Project Repository
+## 10. Project Repository
 
 **GitHub Repository:**
 
 https://github.com/aariyanaaulia/ParisBaguette
 
-## 10. Conclusion
+## 11. Conclusion
 
 The Paris Baguette Malaysia website was developed to provide a convenient online shopping platform with customer account management and loyalty programme features. The integration of PHP and MySQL supports the website's functionality, while the administration system allows efficient management of products, customers, orders and rewards.
 
