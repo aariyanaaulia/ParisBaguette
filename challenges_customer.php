@@ -24,54 +24,150 @@ if (isset($_SESSION['cart']) && is_array($_SESSION['cart'])) {
 
 
 // ========================================
-// GET ACTIVE CHALLENGES AND CUSTOMER PROGRESS
+// CHALLENGE TYPE: INDIVIDUAL OR SQUAD
 // ========================================
+$challengeType = strtolower($_GET['type'] ?? 'individual');
+if (!in_array($challengeType, ['individual', 'squad'], true)) {
+    $challengeType = 'individual';
+}
 
+// ========================================
+// GET THE CUSTOMER'S SQUAD ID
+// Do this on BOTH individual and squad pages,
+// because the summary counts both challenge types.
+// ========================================
+$squad_id = 0;
+
+$squadStmt = $conn->prepare("
+    SELECT squad_id
+    FROM squad_members
+    WHERE user_id = ?
+    LIMIT 1
+");
+
+if (!$squadStmt) {
+    die('Unable to prepare squad lookup: ' . htmlspecialchars($conn->error));
+}
+
+$squadStmt->bind_param("i", $user_id);
+$squadStmt->execute();
+$squadResult = $squadStmt->get_result();
+
+if ($squadRow = $squadResult->fetch_assoc()) {
+    $squad_id = (int)$squadRow['squad_id'];
+}
+
+$squadStmt->close();
+
+// ========================================
+// GET ACTIVE CHALLENGES AND THEIR PROGRESS
+// ========================================
 $stmt = $conn->prepare("
     SELECT
         c.challenge_id,
         c.challenge_name,
+        c.challenge_type,
         c.description,
         c.image,
         c.target_value,
         c.bonus_points,
         c.start_date,
         c.end_date,
-        COALESCE(cp.current_progress, 0) AS current_progress,
-        COALESCE(cp.completed, 0) AS completed
+        COALESCE(cp.current_progress, scp.current_progress, 0) AS current_progress,
+        COALESCE(cp.completed, scp.completed, 0) AS completed
     FROM challenges c
     LEFT JOIN challenge_progress cp
         ON c.challenge_id = cp.challenge_id
         AND cp.user_id = ?
+        AND c.challenge_type = 'individual'
+    LEFT JOIN squad_challenge_progress scp
+        ON c.challenge_id = scp.challenge_id
+        AND scp.squad_id = ?
+        AND c.challenge_type = 'squad'
     WHERE c.status = 'active'
+      AND c.challenge_type = ?
       AND (c.start_date IS NULL OR c.start_date <= CURDATE())
       AND (c.end_date IS NULL OR c.end_date >= CURDATE())
     ORDER BY c.challenge_id DESC
 ");
 
-$stmt->bind_param("i", $user_id);
-$stmt->execute();
+if (!$stmt) {
+    die('Unable to prepare challenge query: ' . htmlspecialchars($conn->error));
+}
 
+$stmt->bind_param("iis", $user_id, $squad_id, $challengeType);
+$stmt->execute();
 $result = $stmt->get_result();
 
 $challenges = [];
-
-$totalCompleted = 0;
 $totalBonusPoints = 0;
 
 while ($row = $result->fetch_assoc()) {
-
     $challenges[] = $row;
 
+    // Bonus points for completed challenges in the currently displayed type.
     if ((int)$row['completed'] === 1) {
-        $totalCompleted++;
         $totalBonusPoints += (int)$row['bonus_points'];
     }
 }
 
 $stmt->close();
 
-$totalChallenges = count($challenges);
+// ========================================
+// COUNT ALL AVAILABLE CHALLENGES
+// Include BOTH individual and squad challenges,
+// regardless of which challenge page is open.
+// ========================================
+$availableStmt = $conn->prepare("
+    SELECT COUNT(*) AS total_available
+    FROM challenges
+    WHERE status = 'active'
+      AND (start_date IS NULL OR start_date <= CURDATE())
+      AND (end_date IS NULL OR end_date >= CURDATE())
+");
+
+if (!$availableStmt) {
+    die('Unable to prepare available challenge count: ' . htmlspecialchars($conn->error));
+}
+
+$availableStmt->execute();
+$availableResult = $availableStmt->get_result();
+$availableRow = $availableResult->fetch_assoc();
+$totalChallenges = (int)($availableRow['total_available'] ?? 0);
+$availableStmt->close();
+
+// ========================================
+// COUNT COMPLETED CHALLENGES ACROSS BOTH TYPES
+// Individual: completed challenges for this customer.
+// Squad: completed challenges for this customer's squad.
+// ========================================
+$countStmt = $conn->prepare("
+    SELECT
+        (
+            SELECT COUNT(DISTINCT challenge_id)
+            FROM challenge_progress
+            WHERE user_id = ?
+              AND completed = 1
+        )
+        +
+        (
+            SELECT COUNT(DISTINCT challenge_id)
+            FROM squad_challenge_progress
+            WHERE squad_id = ?
+              AND completed = 1
+        ) AS total_completed
+");
+
+if (!$countStmt) {
+    die('Unable to prepare completed challenge count: ' . htmlspecialchars($conn->error));
+}
+
+$countStmt->bind_param("ii", $user_id, $squad_id);
+$countStmt->execute();
+$countResult = $countStmt->get_result();
+$countRow = $countResult->fetch_assoc();
+$totalCompleted = (int)($countRow['total_completed'] ?? 0);
+$countStmt->close();
 
 
 // ========================================
@@ -92,7 +188,7 @@ function e($value) {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-<title>Challenges | Paris Baguette</title>
+<title><?= $challengeType === 'squad' ? 'Squad Challenges' : 'Individual Challenges' ?> | Paris Baguette</title>
 
 <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 
@@ -397,6 +493,81 @@ body {
     margin-top: 8px;
 }
 
+/* INDIVIDUAL / SQUAD CHALLENGE SELECTOR */
+
+.challenge-type-selector {
+    display: flex;
+    gap: 15px;
+    margin: 28px 0 38px;
+}
+
+.challenge-type-button {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 22px 25px;
+    border: 1px solid #E5E0D7;
+    border-radius: 12px;
+    background: #FFFFFF;
+    color: #203963;
+    text-decoration: none;
+    transition: 0.2s ease;
+}
+
+.challenge-type-button:hover {
+    border-color: #C7A56A;
+    transform: translateY(-2px);
+    color: #203963;
+}
+
+.challenge-type-button.active {
+    background: #203963;
+    border-color: #203963;
+    color: #FFFFFF;
+}
+
+.challenge-type-button strong {
+    font-size: 19px;
+}
+
+.challenge-type-button span {
+    font-size: 12px;
+    opacity: 0.78;
+}
+
+.squad-info {
+    background: #FFFFFF;
+    border-left: 4px solid #C7A56A;
+    border-radius: 9px;
+    padding: 18px 22px;
+    margin: 0 0 28px;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.03);
+}
+
+.squad-info p {
+    color: #777;
+    font-size: 13px;
+    margin: 6px 0 12px;
+}
+
+.squad-info a {
+    display: inline-block;
+    background: #203963;
+    color: #FFFFFF;
+    text-decoration: none;
+    padding: 9px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+}
+
+@media(max-width: 600px) {
+    .challenge-type-selector {
+        flex-direction: column;
+        gap: 10px;
+    }
+}
+
 /* CHALLENGES */
 
 .section-heading {
@@ -692,7 +863,7 @@ footer p {
         <h1>SweetQuest Challenges</h1>
 
         <p>
-            Complete exciting challenges and earn extra reward points!
+            Choose between individual challenges and squad challenges to earn extra reward points!
         </p>
 
     </div>
@@ -740,14 +911,39 @@ footer p {
     </div>
 
 
+    <!-- CHOOSE CHALLENGE TYPE -->
+    <div class="challenge-type-selector">
+        <a href="challenges_customer.php?type=individual"
+           class="challenge-type-button <?= $challengeType === 'individual' ? 'active' : '' ?>">
+            <strong>Individual Challenges</strong>
+            <span>Complete challenges on your own and earn personal bonus points.</span>
+        </a>
+
+        <a href="challenges_customer.php?type=squad"
+           class="challenge-type-button <?= $challengeType === 'squad' ? 'active' : '' ?>">
+            <strong>Squad Challenges</strong>
+            <span>Team up with friends and complete challenges together.</span>
+        </a>
+    </div>
+
+    <?php if ($challengeType === 'squad'): ?>
+        <div class="squad-info">
+            <strong>Ready to take on a challenge with your friends?</strong>
+            <p>Create a squad or join an existing squad using an invite code before participating.</p>
+            <a href="squad.php">Create or Join a Squad</a>
+        </div>
+    <?php endif; ?>
+
     <!-- CHALLENGE LIST -->
 
     <div class="section-heading">
 
-        <h2>Available Challenges</h2>
+        <h2><?= $challengeType === 'squad' ? 'Available Squad Challenges' : 'Available Individual Challenges' ?></h2>
 
         <p>
-            Explore our challenges and earn extra points!
+            <?= $challengeType === 'squad'
+                ? 'Work together with your squad to complete these challenges.'
+                : 'Complete these challenges individually and earn bonus points.' ?>
         </p>
 
     </div>
@@ -762,15 +958,9 @@ footer p {
                 <?php
 
                 $target = max(1, (int)$challenge['target_value']);
-
                 $progress = (int)$challenge['current_progress'];
-
                 $completed = (int)$challenge['completed'] === 1;
-
-                $percentage = min(
-                    100,
-                    ($progress / $target) * 100
-                );
+                $percentage = min(100, ($progress / $target) * 100);
 
                 // IMAGE PATH
                 $imagePath = trim($challenge['image'] ?? '');
@@ -840,40 +1030,28 @@ footer p {
                         <!-- PROGRESS -->
 
                         <div class="progress-info">
-
-                            <span>Challenge Progress</span>
-
-                            <span>
-                                <?= $progress ?> / <?= $target ?>
-                            </span>
-
+                            <span><?= $challengeType === 'squad' ? 'Squad Progress' : 'Your Progress' ?></span>
+                            <span><?= $progress ?> / <?= $target ?></span>
                         </div>
 
-
-                        <div class="progress-bar">
-
-                            <div
-                                class="progress-fill <?= $completed ? 'completed-fill' : '' ?>"
-                                style="width: <?= $percentage ?>%;"
-                            ></div>
-
-                        </div>
-
+                        <?php if ($challengeType === 'squad' && $squad_id === 0): ?>
+                            <p class="challenge-date">Join a squad to start tracking progress.</p>
+                        <?php else: ?>
+                            <div class="progress-bar">
+                                <div
+                                    class="progress-fill <?= $completed ? 'completed-fill' : '' ?>"
+                                    style="width: <?= $percentage ?>%;"
+                                ></div>
+                            </div>
+                        <?php endif; ?>
 
                         <!-- STATUS -->
-
-                        <?php if ($completed): ?>
-
-                            <span class="challenge-status status-completed">
-                                Completed
-                            </span>
-
+                        <?php if ($challengeType === 'squad' && $squad_id === 0): ?>
+                            <span class="challenge-status status-active">Join a Squad</span>
+                        <?php elseif ($completed): ?>
+                            <span class="challenge-status status-completed">Completed</span>
                         <?php else: ?>
-
-                            <span class="challenge-status status-active">
-                                In Progress
-                            </span>
-
+                            <span class="challenge-status status-active">In Progress</span>
                         <?php endif; ?>
 
 
