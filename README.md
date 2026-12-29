@@ -4,7 +4,7 @@
 
 Paris Baguette Malaysia is a web-based bakery and café website developed to provide customers with a convenient online shopping and loyalty experience.
 
-The website allows customers to explore bakery products, place orders, manage their accounts, and participate in a loyalty rewards programme. It also provides an administration system for managing website operations.
+The website allows customers to explore bakery products, place orders, manage their accounts, and participate in a loyalty rewards programme. It also provides an administration system for managing website operations efficiently.
 
 ## 2. Project Objectives
 
@@ -12,8 +12,9 @@ The website allows customers to explore bakery products, place orders, manage th
 - Allow customers to browse and purchase bakery products online.
 - Provide customer account and order management features.
 - Implement a loyalty points and rewards redemption system.
-- Provide challenges and badge achievements to encourage customer engagement.
-- Allow administrators to manage products, categories, rewards, customers and orders.
+- Introduce individual and squad challenges to encourage customer engagement.
+- Provide badge achievements to reward customer milestones.
+- Allow administrators to manage products, categories, customers, orders, rewards and challenges.
 
 ## 3. Technologies Used
 
@@ -34,30 +35,31 @@ The website allows customers to explore bakery products, place orders, manage th
 
 - **Homepage:** Displays the website introduction and featured products.
 - **About Us:** Provides information about Paris Baguette.
-- **Product Catalogue:** Allows customers to browse bakery products, search and filter by category.
+- **Product Catalogue:** Allows customers to browse, search and filter bakery products by category.
 - **Shopping Cart:** Allows customers to add products and manage quantities.
-- **Checkout:** Enables customers to proceed with their orders.
+- **Checkout:** Enables customers to place orders and select payment methods.
 - **Customer Login and Registration:** Provides customer account access.
 - **Order History:** Allows customers to view their previous orders.
-- **My Profile:** Displays customer information and loyalty progress.
-- **Rewards:** Allows customers to redeem available rewards using accumulated points.
-- **My Rewards:** Displays customers' reward redemption history.
-- **SweetQuest Challenges:** Allows customers to complete challenges and earn additional reward points.
-- **Badges:** Rewards customers for achieving specific milestones.
+- **My Profile:** Displays customer information and account details.
+- **SweetQuest Rewards:** Allows customers to redeem available rewards using accumulated loyalty points.
+- **My Rewards:** Displays customers' reward redemption history and request statuses.
+- **SweetQuest Challenges:** Allows customers to complete individual and squad challenges to earn additional bonus points.
+- **Squad System:** Allows customers to create squads, invite friends and complete group challenges together.
+- **Badges:** Rewards customers with achievements for completing specific milestones.
 
 ### 4.2 Administrator Features
 
 The administration system allows administrators to manage website operations, including:
 
-- Admin dashboard.
-- Product management.
-- Category management.
-- Customer management.
-- Order management.
-- Rewards management.
-- Redemption management.
-- Challenge management.
-- Reports and sales information.
+- **Admin Dashboard:** Displays an overview of website activities.
+- **Product Management:** Allows administrators to add, edit and delete products.
+- **Category Management:** Manages product categories.
+- **Customer Management:** Displays and manages customer information.
+- **Order Management:** Allows administrators to monitor and manage customer orders.
+- **Rewards Management:** Allows administrators to manage available rewards.
+- **Redemption Management:** Allows administrators to review and update reward redemption requests.
+- **Challenge Management:** Allows administrators to create, update and manage individual and squad challenges.
+- **Reports and Sales Information:** Provides access to sales and transaction information.
 
 ## 5. Database Information
 
@@ -67,7 +69,7 @@ The administration system allows administrators to manage website operations, in
 
 The SQL file contains the database structure and records required for the website.
 
-To import the database:
+### Database Import Instructions
 
 1. Open XAMPP Control Panel.
 2. Start Apache and MySQL.
@@ -77,12 +79,11 @@ To import the database:
 6. Click the **Import** tab.
 7. Choose the `paris_baguette_db.sql` file.
 8. Click **Import** or **Go**.
-9. Wait until the database import is completed.
+9. Wait until the database import is completed successfully.
 
 ## 6. Installation and Setup Guide
 
 Follow these steps to run the Paris Baguette website locally.
-
 
 ### Step 1: Install XAMPP
 
@@ -102,19 +103,23 @@ Start the following services:
 ### Step 3: Move the Project Folder
 
 1. Locate the extracted `ParisBaguette` folder.
-2. Copy the folder into the XAMPP `htdocs` directory.
+2. Copy the project folder into the XAMPP `htdocs` directory.
+3. Rename the folder to `paris_baguette` if necessary.
 
-Example:
+Example directory:
 
 `C:\xampp\htdocs\paris_baguette`
 
-Ensure the project folder name matches the URL used to open the website.
+Ensure the project folder name matches the URL used to access the website.
 
 ### Step 4: Import the Database
 
 1. Open `http://localhost/phpmyadmin`.
-2. Create the database `paris_baguette_db`.
-3. Import the provided `paris_baguette_db.sql` file.
+2. Create a database named `paris_baguette_db`.
+3. Select the database.
+4. Click the **Import** tab.
+5. Upload `paris_baguette_db.sql`.
+6. Click **Go** and wait for the import to finish.
 
 ### Step 5: Configure Database Connection
 
@@ -137,11 +142,11 @@ if ($conn->connect_error) {
 ?>
 ```
 
-Note: The database username and password may differ depending on the local MySQL configuration.
+**Note:** The database username and password may differ depending on the local MySQL configuration.
 
 ### Step 6: Run the Website
 
-Open your browser and enter:
+Open your web browser and enter:
 
 `http://localhost/paris_baguette/`
 
@@ -149,17 +154,20 @@ The Paris Baguette homepage should appear.
 
 ## 7. Admin Login Credentials
 
-The following credentials are provided for testing
-and demonstration purposes.
+The following section is intended for testing and demonstration purposes.
 
-- **Username:** [aariyana.aulia@gmail.com]
-- **Password:** [aariyanaulia]
+- **Admin Email:** [aariyana.aulia@gmail.com]
+- **Password:** [aariyanaaulia]
 
-**Admin Login Page:** 
-http://localhost/paris_baguette/login.php
+**Admin Login Page:**
+
+`http://localhost/paris_baguette/login.php`
 
 **Admin Dashboard:**
-http://localhost/paris_baguette/admin/dashboard.php
+
+`http://localhost/paris_baguette/admin/dashboard.php`
+
+**Note:** Ensure that the administrator account has been created in the database before attempting to log in.
 
 ## 8. Project Folder Structure
 
@@ -196,14 +204,15 @@ ParisBaguette/
 └── README.md
 ```
 
-
 ## 9. Important Notes
 
 - XAMPP is required to run the website locally.
 - Apache and MySQL must be running before accessing the website.
 - The database must be imported before using database-related functions.
 - The `db.php` file must contain the correct database connection settings.
+- Customer and administrator accounts must be registered or configured in the database.
 - GitHub is used to store and share the project source code. It does not execute PHP or MySQL.
+- Administrator login credentials should not be published in a public repository.
 
 ## 10. Project Repository
 
@@ -213,6 +222,8 @@ https://github.com/aariyanaaulia/ParisBaguette
 
 ## 11. Conclusion
 
-The Paris Baguette Malaysia website was developed to provide a convenient online shopping platform with customer account management and loyalty programme features. The integration of PHP and MySQL supports the website's functionality, while the administration system allows efficient management of products, customers, orders and rewards.
+The Paris Baguette Malaysia website was developed to provide customers with a convenient online shopping platform and an engaging loyalty programme. The website integrates product browsing, online ordering, customer account management, rewards redemption, challenges and badge achievements.
 
-The project demonstrates the application of web development technologies in creating an interactive and functional bakery website.
+The administration system also provides essential tools for managing products, categories, customers, orders, rewards and challenges.
+
+Overall, this project demonstrates the practical application of web development technologies, particularly PHP and MySQL, in developing an interactive and functional bakery and café website.
