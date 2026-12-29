@@ -34,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         $id = (int)($_POST['challenge_id'] ?? 0);
         $name = trim($_POST['challenge_name'] ?? '');
+        $challengeType = $_POST['challenge_type'] ?? 'individual';
         $description = trim($_POST['description'] ?? '');
         $target = (int)($_POST['target_value'] ?? 0);
         $points = (int)($_POST['bonus_points'] ?? 0);
@@ -82,7 +83,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $start === '' ||
             $end === '' ||
             $end < $start ||
-            !in_array($status, ['active', 'inactive'], true)
+            !in_array($status, ['active', 'inactive'], true) ||
+            !in_array($challengeType, ['individual', 'squad'], true)
         )) {
             $error = "Please enter valid challenge information.";
         }
@@ -95,6 +97,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stmt = $conn->prepare("
                     UPDATE challenges
                     SET challenge_name = ?,
+                        challenge_type = ?,
                         description = ?,
                         target_value = ?,
                         bonus_points = ?,
@@ -106,8 +109,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ");
 
                 $stmt->bind_param(
-                    "ssiissssi",
+                    "sssiissssi",
                     $name,
+                    $challengeType,
                     $description,
                     $target,
                     $points,
@@ -124,6 +128,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     INSERT INTO challenges
                     (
                         challenge_name,
+                        challenge_type,
                         description,
                         target_value,
                         bonus_points,
@@ -132,12 +137,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         status,
                         image
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ");
 
                 $stmt->bind_param(
-                    "ssiissss",
+                    "sssiissss",
                     $name,
+                    $challengeType,
                     $description,
                     $target,
                     $points,
@@ -173,12 +179,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $id = (int)($_POST['challenge_id'] ?? 0);
 
         $stmt = $conn->prepare("
-            SELECT COUNT(*) AS total
-            FROM challenge_progress
-            WHERE challenge_id = ?
+            SELECT
+                (SELECT COUNT(*) FROM challenge_progress WHERE challenge_id = ?) +
+                (SELECT COUNT(*) FROM squad_challenge_progress WHERE challenge_id = ?) AS total
         ");
 
-        $stmt->bind_param("i", $id);
+        $stmt->bind_param("ii", $id, $id);
         $stmt->execute();
 
         $count = (int)$stmt->get_result()->fetch_assoc()['total'];
@@ -274,9 +280,10 @@ $activeChallenges = (int)($stats['active'] ?? 0);
 
 $progressStats = $conn->query("
     SELECT
-        COUNT(*) AS participants,
-        SUM(CASE WHEN completed = 1 THEN 1 ELSE 0 END) AS completed
-    FROM challenge_progress
+        (SELECT COUNT(*) FROM challenge_progress) +
+        (SELECT COUNT(*) FROM squad_challenge_progress) AS participants,
+        (SELECT COALESCE(SUM(completed = 1), 0) FROM challenge_progress) +
+        (SELECT COALESCE(SUM(completed = 1), 0) FROM squad_challenge_progress) AS completed
 ")->fetch_assoc();
 
 $totalParticipants = (int)($progressStats['participants'] ?? 0);
@@ -290,14 +297,20 @@ $totalCompleted = (int)($progressStats['completed'] ?? 0);
 $challenges = $conn->query("
     SELECT
         c.*,
-        COUNT(cp.progress_id) AS participants,
-        SUM(
-            CASE WHEN cp.completed = 1 THEN 1 ELSE 0 END
-        ) AS completed_count
+        CASE
+            WHEN c.challenge_type = 'squad' THEN
+                (SELECT COUNT(*) FROM squad_challenge_progress scp WHERE scp.challenge_id = c.challenge_id)
+            ELSE COUNT(cp.progress_id)
+        END AS participants,
+        CASE
+            WHEN c.challenge_type = 'squad' THEN
+                (SELECT COUNT(*) FROM squad_challenge_progress scp WHERE scp.challenge_id = c.challenge_id AND scp.completed = 1)
+            ELSE SUM(CASE WHEN cp.completed = 1 THEN 1 ELSE 0 END)
+        END AS completed_count
     FROM challenges c
     LEFT JOIN challenge_progress cp
         ON c.challenge_id = cp.challenge_id
-    GROUP BY c.challenge_id
+    GROUP BY c.challenge_id, c.challenge_type
     ORDER BY c.challenge_id DESC
 ");
 
@@ -812,6 +825,22 @@ tbody tr:hover {
 
                 <div class="form-group">
 
+                    <label>Challenge Type *</label>
+
+                    <select name="challenge_type" required>
+                        <option value="individual" <?= ($editChallenge['challenge_type'] ?? 'individual') === 'individual' ? 'selected' : '' ?>>
+                            Individual Challenge
+                        </option>
+                        <option value="squad" <?= ($editChallenge['challenge_type'] ?? '') === 'squad' ? 'selected' : '' ?>>
+                            Squad Challenge
+                        </option>
+                    </select>
+
+                </div>
+
+
+                <div class="form-group">
+
                     <label>Target Value *</label>
 
                     <input
@@ -975,6 +1004,7 @@ tbody tr:hover {
 
                         <th>ID</th>
                         <th>Challenge Name</th>
+                        <th>Type</th>
                         <th>Image</th>
                         <th>Target</th>
                         <th>Bonus Points</th>
@@ -1006,6 +1036,10 @@ tbody tr:hover {
                                     <strong>
                                         <?= e($row['challenge_name']) ?>
                                     </strong>
+                                </td>
+
+                                <td>
+                                    <?= e(ucfirst($row['challenge_type'] ?? 'individual')) ?>
                                 </td>
 
 
@@ -1114,7 +1148,7 @@ tbody tr:hover {
 
                         <tr>
 
-                            <td colspan="11" style="text-align:center;">
+                            <td colspan="12" style="text-align:center;">
                                 No challenges found.
                             </td>
 
