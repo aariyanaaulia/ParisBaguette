@@ -307,220 +307,244 @@ if (
                 }
 
                 // =====================================
-                // SWEETQUEST CHALLENGE SYSTEM
+                // =====================================
+                // SWEETQUEST INDIVIDUAL CHALLENGES
                 // =====================================
 
                 $stmt = $conn->prepare("
-                    SELECT
-                        challenge_id,
-                        challenge_name,
-                        target_value,
-                        bonus_points
+                    SELECT challenge_id, challenge_name, target_value, bonus_points
                     FROM challenges
                     WHERE status = 'active'
-                    AND (start_date IS NULL OR start_date <= CURDATE())
-                    AND (end_date IS NULL OR end_date >= CURDATE())
+                      AND challenge_type = 'individual'
+                      AND (start_date IS NULL OR start_date <= CURDATE())
+                      AND (end_date IS NULL OR end_date >= CURDATE())
                     FOR UPDATE
                 ");
-
                 $stmt->execute();
-                $challenges = $stmt->get_result();
+                $individualChallenges = $stmt->get_result();
 
-                while ($challenge = $challenges->fetch_assoc()) {
-
+                while ($challenge = $individualChallenges->fetch_assoc()) {
                     $challenge_id = (int)$challenge['challenge_id'];
                     $challengeName = trim($challenge['challenge_name']);
                     $challengeNameLower = strtolower($challengeName);
-
                     $target = (int)$challenge['target_value'];
                     $bonus = (int)$challenge['bonus_points'];
-
                     $matchingQuantity = 0;
 
-                    // COUNT PURCHASED PRODUCTS
                     foreach ($cart_items as $item) {
-
                         $productName = strtolower($item['product_name']);
-
                         $categoryID = (int)$item['category_id'];
                         $quantity = (int)$item['quantity'];
 
-                        // BREAD COLLECTOR
-                        // Category 1 = Breads
-                        // Category 2 = Pastries
-                        if ($challengeNameLower === 'bread collector') {
-
-                            if (in_array($categoryID, [1, 2], true)) {
-                                $matchingQuantity += $quantity;
-                            }
-
-                        }
-
-                        // COFFEE ADDICT
-                        // Category 5 = Beverages
-                        elseif ($challengeNameLower === 'coffee addict') {
-
-                            if ($categoryID === 5) {
-                                $matchingQuantity += $quantity;
-                            }
-
-                        }
-
-                        // CROISSANT LOVER
-                        elseif ($challengeNameLower === 'croissant lover') {
-
-                            if (strpos($productName, 'croissant') !== false) {
-                                $matchingQuantity += $quantity;
-                            }
-
+                        if ($challengeNameLower === 'bread collector' && in_array($categoryID, [1, 2], true)) {
+                            $matchingQuantity += $quantity;
+                        } elseif ($challengeNameLower === 'coffee addict' && $categoryID === 5) {
+                            $matchingQuantity += $quantity;
+                        } elseif ($challengeNameLower === 'croissant lover' && strpos($productName, 'croissant') !== false) {
+                            $matchingQuantity += $quantity;
                         }
                     }
 
-                    if ($matchingQuantity <= 0 || $target <= 0) {
-                        continue;
-                    }
+                    if ($matchingQuantity <= 0 || $target <= 0) continue;
 
-                    // GET EXISTING PROGRESS
                     $progressStmt = $conn->prepare("
-                        SELECT
-                            progress_id,
-                            current_progress,
-                            completed
+                        SELECT progress_id, current_progress, completed
                         FROM challenge_progress
-                        WHERE user_id = ?
-                        AND challenge_id = ?
-                        LIMIT 1
-                        FOR UPDATE
+                        WHERE user_id = ? AND challenge_id = ?
+                        LIMIT 1 FOR UPDATE
                     ");
-
-                    $progressStmt->bind_param(
-                        "ii",
-                        $customer_id,
-                        $challenge_id
-                    );
-
+                    $progressStmt->bind_param("ii", $customer_id, $challenge_id);
                     $progressStmt->execute();
-
-                    $progressRow = $progressStmt
-                        ->get_result()
-                        ->fetch_assoc();
-
+                    $progressRow = $progressStmt->get_result()->fetch_assoc();
                     $progressStmt->close();
 
-                    // DO NOT AWARD BONUS TWICE
-                    if (
-                        $progressRow &&
-                        (int)$progressRow['completed'] === 1
-                    ) {
-                        continue;
-                    }
+                    if ($progressRow && (int)$progressRow['completed'] === 1) continue;
 
-                    $oldProgress = $progressRow
-                        ? (int)$progressRow['current_progress']
-                        : 0;
-
-                    // ADD ACTUAL PURCHASE QUANTITY
-                    $newProgress = min(
-                        $target,
-                        $oldProgress + $matchingQuantity
-                    );
-
+                    $oldProgress = $progressRow ? (int)$progressRow['current_progress'] : 0;
+                    $newProgress = min($target, $oldProgress + $matchingQuantity);
                     $isCompleted = ($newProgress >= $target) ? 1 : 0;
 
-                    // UPDATE EXISTING PROGRESS
                     if ($progressRow) {
-
                         $progress_id = (int)$progressRow['progress_id'];
-
                         $updateStmt = $conn->prepare("
                             UPDATE challenge_progress
-                            SET current_progress = ?,
-                                completed = ?
+                            SET current_progress = ?, completed = ?
                             WHERE progress_id = ?
                         ");
-
-                        $updateStmt->bind_param(
-                            "iii",
-                            $newProgress,
-                            $isCompleted,
-                            $progress_id
-                        );
-
+                        $updateStmt->bind_param("iii", $newProgress, $isCompleted, $progress_id);
                         $updateStmt->execute();
                         $updateStmt->close();
-
-                    }
-
-                    // CREATE NEW PROGRESS
-                    else {
-
+                    } else {
                         $insertStmt = $conn->prepare("
-                            INSERT INTO challenge_progress
-                            (
-                                user_id,
-                                challenge_id,
-                                current_progress,
-                                completed
-                            )
+                            INSERT INTO challenge_progress (user_id, challenge_id, current_progress, completed)
                             VALUES (?, ?, ?, ?)
                         ");
-
-                        $insertStmt->bind_param(
-                            "iiii",
-                            $customer_id,
-                            $challenge_id,
-                            $newProgress,
-                            $isCompleted
-                        );
-
+                        $insertStmt->bind_param("iiii", $customer_id, $challenge_id, $newProgress, $isCompleted);
                         $insertStmt->execute();
                         $insertStmt->close();
                     }
 
-                    // =====================================
-                    // AWARD CHALLENGE BONUS
-                    // =====================================
-
                     if ($isCompleted && $bonus > 0) {
-
                         $activityType = 'challenge_bonus';
-
-                        $description =
-                            'Completed ' . $challengeName . ' challenge';
-
+                        $description = 'Completed ' . $challengeName . ' challenge';
                         $bonusStmt = $conn->prepare("
-                            INSERT INTO points_history
-                            (
-                                user_id,
-                                transaction_id,
-                                points,
-                                activity_type,
-                                description
-                            )
+                            INSERT INTO points_history (user_id, transaction_id, points, activity_type, description)
                             VALUES (?, ?, ?, ?, ?)
                         ");
-
-                        $bonusStmt->bind_param(
-                            "iiiss",
-                            $customer_id,
-                            $transaction_id,
-                            $bonus,
-                            $activityType,
-                            $description
-                        );
-
+                        $bonusStmt->bind_param("iiiss", $customer_id, $transaction_id, $bonus, $activityType, $description);
                         $bonusStmt->execute();
                         $bonusStmt->close();
 
                         $challengeBonusEarned += $bonus;
-
                         $challengeNamesCompleted[] = $challengeName;
                     }
                 }
-
                 $stmt->close();
 
                 // =====================================
+                // SWEETQUEST SQUAD CHALLENGES
+                // Each member's qualifying purchase adds to shared squad progress.
+                // When completed, every squad member receives the full bonus once.
+                // =====================================
+
+                $membershipStmt = $conn->prepare("
+                    SELECT squad_id
+                    FROM squad_members
+                    WHERE user_id = ?
+                    LIMIT 1
+                    FOR UPDATE
+                ");
+                $membershipStmt->bind_param("i", $customer_id);
+                $membershipStmt->execute();
+                $membershipRow = $membershipStmt->get_result()->fetch_assoc();
+                $membershipStmt->close();
+
+                if ($membershipRow) {
+                    $squad_id = (int)$membershipRow['squad_id'];
+
+                    $stmt = $conn->prepare("
+                        SELECT challenge_id, challenge_name, target_value, bonus_points
+                        FROM challenges
+                        WHERE status = 'active'
+                          AND challenge_type = 'squad'
+                          AND (start_date IS NULL OR start_date <= CURDATE())
+                          AND (end_date IS NULL OR end_date >= CURDATE())
+                        FOR UPDATE
+                    ");
+                    $stmt->execute();
+                    $squadChallenges = $stmt->get_result();
+
+                    while ($challenge = $squadChallenges->fetch_assoc()) {
+                        $challenge_id = (int)$challenge['challenge_id'];
+                        $challengeName = trim($challenge['challenge_name']);
+                        $challengeNameLower = strtolower($challengeName);
+                        $target = (int)$challenge['target_value'];
+                        $bonus = (int)$challenge['bonus_points'];
+                        $matchingQuantity = 0;
+
+                        foreach ($cart_items as $item) {
+                            $categoryID = (int)$item['category_id'];
+                            $quantity = (int)$item['quantity'];
+
+                            // COFFEE CREW: Purchase 8 beverages together.
+                            if (
+                                $challengeNameLower === 'coffee crew' &&
+                                $categoryID === 5
+                            ) {
+                                $matchingQuantity += $quantity;
+                            }
+                            // BREAKFAST BUDDIES: Purchase 20 bakery products.
+                            elseif (
+                                $challengeNameLower === 'breakfast buddies' &&
+                                in_array($categoryID, [1, 2, 3, 4], true)
+                            ) {
+                                $matchingQuantity += $quantity;
+                            }
+                            // PASTRY PARTY: Purchase 15 pastries.
+                            elseif (
+                                $challengeNameLower === 'pastry party' &&
+                                $categoryID === 2
+                            ) {
+                                $matchingQuantity += $quantity;
+                            }
+                        }
+
+                        if ($matchingQuantity <= 0 || $target <= 0) continue;
+
+                        $progressStmt = $conn->prepare("
+                            SELECT progress_id, current_progress, completed
+                            FROM squad_challenge_progress
+                            WHERE squad_id = ? AND challenge_id = ?
+                            LIMIT 1
+                            FOR UPDATE
+                        ");
+                        $progressStmt->bind_param("ii", $squad_id, $challenge_id);
+                        $progressStmt->execute();
+                        $progressRow = $progressStmt->get_result()->fetch_assoc();
+                        $progressStmt->close();
+
+                        if ($progressRow && (int)$progressRow['completed'] === 1) continue;
+
+                        $oldProgress = $progressRow ? (int)$progressRow['current_progress'] : 0;
+                        $newProgress = min($target, $oldProgress + $matchingQuantity);
+                        $isCompleted = ($newProgress >= $target) ? 1 : 0;
+
+                        if ($progressRow) {
+                            $progress_id = (int)$progressRow['progress_id'];
+                            $updateStmt = $conn->prepare("
+                                UPDATE squad_challenge_progress
+                                SET current_progress = ?, completed = ?
+                                WHERE progress_id = ?
+                            ");
+                            $updateStmt->bind_param("iii", $newProgress, $isCompleted, $progress_id);
+                            $updateStmt->execute();
+                            $updateStmt->close();
+                        } else {
+                            $insertStmt = $conn->prepare("
+                                INSERT INTO squad_challenge_progress
+                                    (squad_id, challenge_id, current_progress, completed)
+                                VALUES (?, ?, ?, ?)
+                            ");
+                            $insertStmt->bind_param("iiii", $squad_id, $challenge_id, $newProgress, $isCompleted);
+                            $insertStmt->execute();
+                            $insertStmt->close();
+                        }
+
+                        if ($isCompleted && $bonus > 0) {
+                            $activityType = 'challenge_bonus';
+                            $description = 'Squad completed ' . $challengeName . ' challenge';
+
+                            $membersStmt = $conn->prepare("
+                                SELECT user_id
+                                FROM squad_members
+                                WHERE squad_id = ?
+                                FOR UPDATE
+                            ");
+                            $membersStmt->bind_param("i", $squad_id);
+                            $membersStmt->execute();
+                            $squadMembers = $membersStmt->get_result();
+
+                            while ($squadMember = $squadMembers->fetch_assoc()) {
+                                $memberUserId = (int)$squadMember['user_id'];
+                                $bonusStmt = $conn->prepare("
+                                    INSERT INTO points_history
+                                        (user_id, transaction_id, points, activity_type, description)
+                                    VALUES (?, ?, ?, ?, ?)
+                                ");
+                                $bonusStmt->bind_param("iiiss", $memberUserId, $transaction_id, $bonus, $activityType, $description);
+                                $bonusStmt->execute();
+                                $bonusStmt->close();
+
+                                if ($memberUserId === $customer_id) {
+                                    $challengeBonusEarned += $bonus;
+                                }
+                            }
+                            $membersStmt->close();
+                            $challengeNamesCompleted[] = 'Squad: ' . $challengeName;
+                        }
+                    }
+                    $stmt->close();
+                }
                 // AUTOMATIC BADGE AWARDING SYSTEM
                 // =====================================
                 // Badges are awarded only after a successful order is created.
